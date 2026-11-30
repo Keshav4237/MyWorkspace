@@ -23,14 +23,14 @@ jobs:
       - name: Test that the app responds
         run: |
           for i in $(seq 1 30); do
-            if curl -sf http://localhost:3000 > /dev/null; then
+            if curl -sf http://localhost:3001 > /dev/null; then
               echo "Frontend is up"
               break
             fi
             echo "Waiting for app... ($i/30)"
             sleep 5
           done
-          curl -sf http://localhost:3000 > /dev/null || (docker compose logs && exit 1)
+          curl -sf http://localhost:3001 > /dev/null || (docker compose logs && exit 1)
           docker ps
           curl -s -o /dev/null -w "Backend HTTP status: %{http_code}\n" http://localhost:8080
 
