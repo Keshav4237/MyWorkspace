@@ -1,0 +1,63 @@
+name: MyWorkspace CI/CD
+
+on:
+  push:
+    branches: [ main ]
+
+env:
+  BACKEND_IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/myworkspace-backend
+  FRONTEND_IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/myworkspace-frontend
+  IMAGE_TAG: ${{ github.run_number }}
+
+jobs:
+  build-test-push:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Start full stack (mysql + backend + frontend)
+        run: docker compose up -d --build
+
+      - name: Test that the app responds
+        run: |
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:3000 > /dev/null; then
+              echo "Frontend is up"
+              break
+            fi
+            echo "Waiting for app... ($i/30)"
+            sleep 5
+          done
+          curl -sf http://localhost:3000 > /dev/null || (docker compose logs && exit 1)
+          docker ps
+          curl -s -o /dev/null -w "Backend HTTP status: %{http_code}\n" http://localhost:8080
+
+      - name: Stop stack
+        if: always()
+        run: docker compose down -v
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and push backend
+        uses: docker/build-push-action@v5
+        with:
+          context: ./my-workspace-backend
+          push: true
+          tags: |
+            ${{ env.BACKEND_IMAGE }}:${{ env.IMAGE_TAG }}
+            ${{ env.BACKEND_IMAGE }}:latest
+
+      - name: Build and push frontend
+        uses: docker/build-push-action@v5
+        with:
+          context: ./my-workspace-frontend
+          push: true
+          tags: |
+            ${{ env.FRONTEND_IMAGE }}:${{ env.IMAGE_TAG }}
+            ${{ env.FRONTEND_IMAGE }}:latest
