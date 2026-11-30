@@ -22,17 +22,36 @@ jobs:
 
       - name: Test that the app responds
         run: |
+          echo "Waiting for frontend..."
           for i in $(seq 1 30); do
             if curl -sf http://localhost:3001 > /dev/null; then
               echo "Frontend is up"
               break
             fi
-            echo "Waiting for app... ($i/30)"
             sleep 5
           done
           curl -sf http://localhost:3001 > /dev/null || (docker compose logs && exit 1)
+
+          echo "Waiting for backend..."
+          CODE=000
+          for i in $(seq 1 40); do
+            CODE=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8080 || true)
+            if [ "$CODE" != "000" ]; then
+              echo "Backend responded with HTTP $CODE"
+              break
+            fi
+            echo "Backend not ready yet ($i/40)"
+            sleep 5
+          done
+          if [ "$CODE" = "000" ]; then
+            docker compose logs backend
+            exit 1
+          fi
           docker ps
-          curl -s -o /dev/null -w "Backend HTTP status: %{http_code}\n" http://localhost:8080
+
+      - name: Show logs if something failed
+        if: failure()
+        run: docker compose logs
 
       - name: Stop stack
         if: always()
